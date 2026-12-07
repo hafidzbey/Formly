@@ -87,6 +87,17 @@ export interface Analytics {
   ratingAverages: { questionId: string; avg: number }[];
 }
 
+export interface Overview {
+  totals: {
+    forms: number;
+    responses: number;
+    openForms: number;
+    responses7d: number;
+  };
+  responsesByDay: { date: string; count: number }[];
+  topForms: { title: string; responses: number }[];
+}
+
 export const QUESTION_TYPES: { value: QuestionType; label: string }[] = [
   { value: 'text', label: 'Short text' },
   { value: 'paragraph', label: 'Paragraph' },
@@ -121,6 +132,7 @@ export const api = {
   me: () => request<{ user: User }>('/auth/me'),
 
   listForms: () => request<{ forms: FormSummary[] }>('/forms'),
+  overview: () => request<Overview>('/forms/overview'),
   createForm: (body: { title: string; description?: string }) =>
     request<{ form: FormSummary }>('/forms', {
       method: 'POST',

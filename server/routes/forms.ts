@@ -85,6 +85,74 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
   res.json({ forms: result });
 });
 
+// GET /api/forms/overview — cross-form analytics summary (define before :id)
+router.get('/overview', requireAuth, async (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const userId = session.userId;
+
+  const formRows = await db
+    .select({ id: forms.id, title: forms.title, acceptResponses: forms.acceptResponses })
+    .from(forms)
+    .where(eq(forms.ownerId, userId));
+
+  const formIds = formRows.map((f) => f.id);
+  if (formIds.length === 0) {
+    res.json({
+      totals: { forms: 0, responses: 0, openForms: 0, responses7d: 0 },
+      responsesByDay: [],
+      topForms: [],
+    });
+    return;
+  }
+
+  const respRows = await db
+    .select({ formId: responses.formId, createdAt: responses.createdAt })
+    .from(responses)
+    .where(inArray(responses.formId, formIds));
+
+  const now = new Date();
+  const responses7d = respRows.filter(
+    (r) => now.getTime() - r.createdAt.getTime() <= 7 * 86400000
+  ).length;
+
+  const totals = {
+    forms: formIds.length,
+    responses: respRows.length,
+    openForms: formRows.filter((f) => f.acceptResponses).length,
+    responses7d,
+  };
+
+  // Responses per day, last 14 days (continuous)
+  const responsesByDay: { date: string; count: number }[] = [];
+  const dayMap = new Map<string, number>();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+    const count = respRows.filter(
+      (r) => r.createdAt.toISOString().slice(0, 10) === iso
+    ).length;
+    dayMap.set(iso, count);
+    responsesByDay.push({ date: iso, count });
+  }
+
+  // Top forms by responses
+  const formById = new Map(formRows.map((f) => [f.id, f]));
+  const countByForm = new Map<string, number>();
+  for (const r of respRows) {
+    countByForm.set(r.formId, (countByForm.get(r.formId) ?? 0) + 1);
+  }
+  const topForms = formIds
+    .map((id) => ({
+      title: formById.get(id)?.title ?? 'Untitled',
+      responses: countByForm.get(id) ?? 0,
+    }))
+    .sort((a, b) => b.responses - a.responses)
+    .slice(0, 8);
+
+  res.json({ totals, responsesByDay, topForms });
+});
+
 // GET /api/forms/:id — form detail with questions (owner only)
 router.get('/:id', requireAuth, async (req: Request, res: Response) => {
   const session = getSession(req)!;

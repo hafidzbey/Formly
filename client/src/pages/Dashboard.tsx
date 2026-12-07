@@ -1,11 +1,32 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, getToken, setToken, type User, type FormSummary } from '../lib/api';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+} from 'recharts';
+import {
+  api,
+  getToken,
+  setToken,
+  type User,
+  type FormSummary,
+  type Overview,
+} from '../lib/api';
+
+const BRAND = '#d946ef';
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null);
   const [forms, setForms] = useState<FormSummary[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -15,9 +36,14 @@ export default function Dashboard() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [me, formData] = await Promise.all([api.me(), api.listForms()]);
+      const [me, formData, ov] = await Promise.all([
+        api.me(),
+        api.listForms(),
+        api.overview(),
+      ]);
       setUser(me.user);
       setForms(formData.forms);
+      setOverview(ov);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load.');
     } finally {
@@ -159,6 +185,122 @@ export default function Dashboard() {
               Create form
             </button>
           </form>
+        )}
+
+        {/* Cross-form overview */}
+        {overview && overview.totals.responses > 0 && (
+          <section className="mt-6 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold text-gray-900">
+                  Response overview
+                </h3>
+                <p className="text-sm text-gray-600">
+                  Across {overview.totals.forms} form
+                  {overview.totals.forms !== 1 ? 's' : ''} ·{' '}
+                  {overview.totals.openForms} open ·{' '}
+                  {overview.totals.responses7d} responses in the last 7 days
+                </p>
+              </div>
+              <span className="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">
+                Last 14 days
+              </span>
+            </div>
+
+            {/* KPI mini cards */}
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-brand-600">
+                  {overview.totals.responses}
+                </div>
+                <div className="text-xs text-gray-500">Total responses</div>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-gray-900">
+                  {overview.totals.forms}
+                </div>
+                <div className="text-xs text-gray-500">Forms</div>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-emerald-600">
+                  {overview.totals.openForms}
+                </div>
+                <div className="text-xs text-gray-500">Open forms</div>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-3 text-center">
+                <div className="font-display text-xl font-bold text-gray-900">
+                  {overview.totals.responses7d}
+                </div>
+                <div className="text-xs text-gray-500">Last 7 days</div>
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-6 lg:grid-cols-3">
+              {/* Responses over time */}
+              <div className="lg:col-span-2">
+                <h4 className="text-sm font-semibold text-gray-700">
+                  Responses over time
+                </h4>
+                <div className="mt-2 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={overview.responsesByDay}>
+                      <defs>
+                        <linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={BRAND} stopOpacity={0.35} />
+                          <stop offset="100%" stopColor={BRAND} stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis
+                        dataKey="date"
+                        tick={{ fontSize: 10 }}
+                        tickFormatter={(v: string) => v.slice(5)}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Area
+                        type="monotone"
+                        dataKey="count"
+                        stroke={BRAND}
+                        strokeWidth={2}
+                        fill="url(#fg)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Top forms */}
+              <div>
+                <h4 className="text-sm font-semibold text-gray-700">
+                  Top forms by responses
+                </h4>
+                <div className="mt-2 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={overview.topForms}
+                      layout="vertical"
+                    >
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                      <XAxis
+                        type="number"
+                        allowDecimals={false}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="title"
+                        width={110}
+                        tick={{ fontSize: 10 }}
+                      />
+                      <Tooltip />
+                      <Bar dataKey="responses" fill={BRAND} radius={[0, 6, 6, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </section>
         )}
 
         {forms.length === 0 ? (
